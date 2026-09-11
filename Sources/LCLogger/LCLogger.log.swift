@@ -1,5 +1,5 @@
 //
-//  File.swift
+//  LCLogger.log.swift
 //  LCLogger
 //
 //  Created by Kostia Karakai on 27.11.2024.
@@ -7,51 +7,116 @@
 
 import Foundation
 
-internal struct LCLoggerLog {
-    enum LogType {
-        case debug, construct(Int), desctruct(Int)
+internal struct LCLoggerLog: Identifiable, Hashable {
+    
+    enum Kind: Hashable {
+        case debug
+        case warning
+        case error
+        case construct(Int)
+        case destruct(Int)
+        case separator
+        
+        /// Prefix that is prepended to the message both in the console and on the debug screen.
+        var messagePrefix: String {
+            switch self {
+                case .warning: return "⚠️ Warning: "
+                case .error: return "‼️ Error: "
+                case .debug, .construct, .destruct, .separator: return ""
+            }
+        }
+        
+        var isLifecycle: Bool {
+            switch self {
+                case .construct, .destruct: return true
+                case .debug, .warning, .error, .separator: return false
+            }
+        }
+        
+        var isIssue: Bool {
+            switch self {
+                case .warning, .error: return true
+                case .debug, .construct, .destruct, .separator: return false
+            }
+        }
     }
-    let message: String
+    
+    let id = UUID()
     let place: Place
     let date: String
-    private let logType: LogType
+    let kind: Kind
     
-    init(message: Any?, type: String, filePath: String, line: Int, logType: LogType = .debug) {
-        self.message = message == nil ? "" : "\(message!)"
+    /// Message as it was passed by the caller.
+    let rawMessage: String
+    /// Message as it is presented, including the severity prefix.
+    let message: String
+    
+    init(message: Any? = nil, type: String, filePath: String, line: Int, kind: Kind = .debug) {
+        let rawMessage = message.map { "\($0)" } ?? ""
+        self.rawMessage = rawMessage
+        self.message = kind.messagePrefix + rawMessage
         self.place = filePath.getPlace(type: type, line: line)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        self.date = Date().formatted
-        self.logType = logType
+        self.date = Date().lcTimeString
+        self.kind = kind
+    }
+    
+    /// Message as shown on the debug screen: lifecycle logs carry their counter here,
+    /// because the screen shows the message on its own instead of the whole console line.
+    var displayMessage: String {
+        switch kind {
+            case .construct(let count):
+                return message.isEmpty ? "INIT #\(count)" : "INIT #\(count) — \(message)"
+            case .destruct(let count):
+                return message.isEmpty ? "DEINIT #\(count)" : "DEINIT #\(count) — \(message)"
+            case .debug, .warning, .error, .separator:
+                return message
+        }
     }
     
     var formattedMessage: String {
-        let m = message.isEmpty ? "" : " (\(message))"
-        switch logType {
-            case .debug:
+        switch kind {
+            case .debug, .warning, .error, .separator:
                 return "\(date) ===\(place.smallPrefix) \(message) ==="
-            case .construct(let value):
-                return "\(value)    INIT \(place.prefix)" + m
-            case .desctruct(let value):
-                return "\(value)  DEINIT \(place.prefix)" + m
+            case .construct(let count):
+                return "\(count)    INIT \(place.prefix)" + parenthesizedMessage
+            case .destruct(let count):
+                return "\(count)  DEINIT \(place.prefix)" + parenthesizedMessage
         }
+    }
+    
+    private var parenthesizedMessage: String {
+        message.isEmpty ? "" : " (\(message))"
+    }
+    
+    static func == (lhs: LCLoggerLog, rhs: LCLoggerLog) -> Bool {
+        lhs.id == rhs.id
+    }
+    
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 }
 
-internal struct Place {
+internal struct Place: Hashable {
     let value: String
     let type: String
     let line: Int
+    let icon: String
+    
+    init(value: String, type: String, line: Int) {
+        self.value = value
+        self.type = type
+        self.line = line
+        self.icon = Icon.icon(for: value)
+    }
     
     var rawValue: String { value + type }
-    var icon: String { Icon.allCases.first(where: { value.lowercased().contains($0.rawValue.lowercased()) } )?.icon ?? "===" }
     
     var prefix: String {
         var length = icon.count + rawValue.count + 5
-        if icon == "===" { length -= 1 }
+        if icon == Icon.fallback { length -= 1 }
         let spacesCount = max(50 - length, 1)
-        let text = String(format: " %@ %@%@===", icon, rawValue, String(repeating: " ", count: spacesCount))
-        return text
+        return String(format: " %@ %@%@===", icon, rawValue, String(repeating: " ", count: spacesCount))
     }
     
     var smallPrefix: String {
@@ -85,6 +150,22 @@ internal struct Place {
         case tabBar
         case node
         case engine
+        
+        static let fallback = "==="
+        
+        private static let cacheLock = NSLock()
+        private static var cache: [String: String] = [:]
+        
+        /// Resolving an icon means scanning every case, so the result is cached per file name.
+        static func icon(for fileName: String) -> String {
+            cacheLock.sync {
+                if let cached = cache[fileName] { return cached }
+                let lowercased = fileName.lowercased()
+                let icon = allCases.first { lowercased.contains($0.rawValue.lowercased()) }?.icon ?? fallback
+                cache[fileName] = icon
+                return icon
+            }
+        }
         
         var icon: String {
             switch self {
@@ -121,14 +202,14 @@ internal struct Place {
 private extension String {
     var lastPathComponent: String {
         if #available(iOS 16.0, *) {
-            URL(filePath: self).lastPathComponent
+            return URL(filePath: self).lastPathComponent
         } else {
-            URL(fileURLWithPath: self).lastPathComponent
+            return URL(fileURLWithPath: self).lastPathComponent
         }
     }
     
     var deletingPathExtension: String {
-        return NSString(string: self).deletingPathExtension
+        NSString(string: self).deletingPathExtension
     }
     
     var fileName: String {
@@ -152,10 +233,25 @@ private extension String {
     }
 }
 
+// MARK: - Date Extensions
 private extension Date {
-    var formatted: String {
+    /// `DateFormatter` is expensive to create and thread-safe to reuse, so a single instance serves every log.
+    static let lcTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"
-        return formatter.string(from: self)
+        return formatter
+    }()
+    
+    var lcTimeString: String {
+        Date.lcTimeFormatter.string(from: self)
+    }
+}
+
+// MARK: - NSLock Extensions
+internal extension NSLocking {
+    func sync<T>(_ body: () throws -> T) rethrows -> T {
+        lock()
+        defer { unlock() }
+        return try body()
     }
 }

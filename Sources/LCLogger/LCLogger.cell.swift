@@ -1,35 +1,22 @@
 //
-//  File.swift
+//  LCLogger.cell.swift
 //  LCLogger
 //
 //  Created by Kostia Karakai on 27.11.2024.
 //
 
 import UIKit
-import Combine
 
 final class LCLoggerCell: UITableViewCell {
     
-    let data = PassthroughSubject<LCLoggerLog, Never>()
-    let searchText = PassthroughSubject<String, Never>()
+    static let reuseIdentifier = "LCLoggerCell"
     
-    var onTap: AnyPublisher<Void, Never> {
-        onTapPublisher.eraseToAnyPublisher()
-    }
-    private let onTapPublisher = PassthroughSubject<Void, Never>()
-    var onLongPress: AnyPublisher<Void, Never> {
-        onLongPressPublisher.eraseToAnyPublisher()
-    }
-    private let onLongPressPublisher = PassthroughSubject<Void, Never>()
-    
-    private let titleLable = UILabel()
-    private let subtitleLabel = UILabel()
+    private let accentView = UIView()
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
     private let dateLabel = UILabel()
     private let titlesStackView = UIStackView()
     private let stackView = UIStackView()
-    
-    private var subscriptions = Set<AnyCancellable>()
-    var actionsSubscriptions = Set<AnyCancellable>()
     
     // MARK: - Initialization
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -37,94 +24,131 @@ final class LCLoggerCell: UITableViewCell {
         constructHierarchy()
         activateConstraints()
         styleView()
-        bind()
     }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        actionsSubscriptions.removeAll()
+    // MARK: - Configuration
+    func configure(with log: LCLoggerLog, query: String) {
+        let style = Style(kind: log.kind)
+        
+        titleLabel.attributedText = attributedText(
+            log.place.smallPrefix,
+            font: .monospacedSystemFont(ofSize: 12, weight: .semibold),
+            color: style.titleColor,
+            query: query
+        )
+        messageLabel.attributedText = attributedText(
+            log.displayMessage,
+            font: .monospacedSystemFont(ofSize: 12, weight: .regular),
+            color: style.messageColor,
+            query: query
+        )
+        messageLabel.isHidden = log.displayMessage.isEmpty
+        dateLabel.text = log.date
+        accentView.backgroundColor = style.accentColor
+        contentView.backgroundColor = style.backgroundColor
+    }
+}
+
+// MARK: - Style
+private extension LCLoggerCell {
+    struct Style {
+        let accentColor: UIColor
+        let backgroundColor: UIColor
+        let titleColor: UIColor
+        let messageColor: UIColor
+        
+        init(kind: LCLoggerLog.Kind) {
+            switch kind {
+                case .error:
+                    accentColor = .systemRed
+                    backgroundColor = UIColor.systemRed.withAlphaComponent(0.08)
+                    titleColor = .systemRed
+                    messageColor = .label
+                case .warning:
+                    accentColor = .systemOrange
+                    backgroundColor = UIColor.systemOrange.withAlphaComponent(0.08)
+                    titleColor = .systemOrange
+                    messageColor = .label
+                case .construct, .destruct:
+                    accentColor = .systemTeal
+                    backgroundColor = .clear
+                    titleColor = .systemTeal
+                    messageColor = .label
+                case .debug, .separator:
+                    accentColor = .clear
+                    backgroundColor = .clear
+                    titleColor = .secondaryLabel
+                    messageColor = .label
+            }
+        }
     }
 }
 
 // MARK: - Private Methods
 private extension LCLoggerCell {
-    func bind() {
-        data
-            .map(\.date)
-            .assign(to: \.text, on: dateLabel)
-            .store(in: &subscriptions)
-        
-        Publishers
-            .CombineLatest(data, searchText)
-            .map { ($0.place.smallPrefix, $1) }
-            .map {
-                let attributedString = NSMutableAttributedString(string: $0, attributes: [.font : UIFont.boldSystemFont(ofSize: 14)])
-                if !$1.isEmpty {
-                    let range = ($0 as NSString).range(of: $1, options: .caseInsensitive)
-                    if range.location != NSNotFound {
-                        attributedString.addAttributes([.foregroundColor: UIColor.systemBlue], range: range)
-                    }
-                }
-                return attributedString
-            }
-            .assign(to: \.attributedText, on: titleLable)
-            .store(in: &subscriptions)
-        
-        Publishers
-            .CombineLatest(data, searchText)
-            .map { ($0.message, $1) }
-            .map {
-                let attributedString = NSMutableAttributedString(string: $0, attributes: [.font : UIFont.systemFont(ofSize: 14)])
-                if !$1.isEmpty {
-                    let range = ($0 as NSString).range(of: $1, options: .caseInsensitive)
-                    if range.location != NSNotFound {
-                        attributedString.addAttributes([.font : UIFont.boldSystemFont(ofSize: 14), .foregroundColor: UIColor.systemBlue], range: range)
-                    }
-                }
-                return attributedString
-            }
-            .assign(to: \.attributedText, on: subtitleLabel)
-            .store(in: &subscriptions)
-        
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(didLongPress(_:)))
-        addGestureRecognizer(longPress)
-    }
-    
     func constructHierarchy() {
+        contentView.addSubview(accentView)
         contentView.addSubview(stackView)
         stackView.addArrangedSubview(titlesStackView)
         stackView.addArrangedSubview(dateLabel)
-        titlesStackView.addArrangedSubview(titleLable)
-        titlesStackView.addArrangedSubview(subtitleLabel)
+        titlesStackView.addArrangedSubview(titleLabel)
+        titlesStackView.addArrangedSubview(messageLabel)
     }
     
     func activateConstraints() {
+        accentView.translatesAutoresizingMaskIntoConstraints = false
         stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12).isActive = true
-        stackView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12).isActive = true
-        stackView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12).isActive = true
-        stackView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12).isActive = true
+        NSLayoutConstraint.activate([
+            accentView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            accentView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            accentView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            accentView.widthAnchor.constraint(equalToConstant: 3),
+            
+            stackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            stackView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            stackView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            stackView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10)
+        ])
     }
     
     func styleView() {
-        titleLable.numberOfLines = 0
-        subtitleLabel.numberOfLines = 0
-        dateLabel.font = .systemFont(ofSize: 12)
+        selectionStyle = .default
+        titleLabel.numberOfLines = 0
+        messageLabel.numberOfLines = 0
+        dateLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        dateLabel.textColor = .tertiaryLabel
         dateLabel.setContentHuggingPriority(.required, for: .horizontal)
         dateLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         stackView.spacing = 8
         stackView.axis = .horizontal
         stackView.alignment = .top
         titlesStackView.axis = .vertical
-        titlesStackView.spacing = 4
+        titlesStackView.spacing = 3
     }
     
-    @objc func didLongPress(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        onLongPressPublisher.send()
+    /// Highlights every occurrence of the query, not just the first one.
+    func attributedText(_ string: String, font: UIFont, color: UIColor, query: String) -> NSAttributedString {
+        let attributedString = NSMutableAttributedString(
+            string: string,
+            attributes: [.font: font, .foregroundColor: color]
+        )
+        guard !query.isEmpty else { return attributedString }
+        let nsString = string as NSString
+        var searchRange = NSRange(location: 0, length: nsString.length)
+        while searchRange.length > 0 {
+            let found = nsString.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: searchRange)
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            attributedString.addAttributes(
+                [.backgroundColor: UIColor.systemYellow.withAlphaComponent(0.35), .foregroundColor: UIColor.label],
+                range: found
+            )
+            let next = found.location + found.length
+            searchRange = NSRange(location: next, length: nsString.length - next)
+        }
+        return attributedString
     }
 }
