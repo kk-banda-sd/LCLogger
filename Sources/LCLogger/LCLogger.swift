@@ -72,6 +72,7 @@ public final class LCLogger {
     public func showDebug(on viewController: UIViewController?) {
         guard let viewController else { return }
         let vc = UINavigationController(rootViewController: LCLoggerViewController())
+        vc.modalPresentationStyle = .fullScreen
         viewController.present(vc, animated: true)
     }
 }
