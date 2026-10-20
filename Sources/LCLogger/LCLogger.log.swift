@@ -147,6 +147,7 @@ internal struct Place: Hashable {
         case helper
         case button
         case database
+        case snapshot
         case tabBar
         case node
         case engine
@@ -190,7 +191,7 @@ internal struct Place: Hashable {
                 case .manager: return "🤖"
                 case .helper: return "🙏"
                 case .button: return "⏺️"
-                case .database: return "📀"
+                case .database, .snapshot: return "📀"
                 case .node: return "🏙️"
                 case .engine: return "🔧"
             }
