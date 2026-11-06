@@ -14,26 +14,26 @@ import Combine
 /// Changes are published as a signal instead of the whole array: subscribers throttle
 /// it and pull a snapshot, which keeps appends free of copy-on-write copies.
 internal final class LCLoggerStore: @unchecked Sendable {
-    
+
     static let shared = LCLoggerStore()
-    
+
     static let defaultLimit = 2_000
-    
+
     private let queue = DispatchQueue(label: "com.lclogger.store")
     private let changesSubject = PassthroughSubject<Void, Never>()
     private var buffer: [LCLoggerLog] = []
     private var storedLimit = LCLoggerStore.defaultLimit
-    
+
     private init() {}
-    
+
     var changes: AnyPublisher<Void, Never> {
         changesSubject.eraseToAnyPublisher()
     }
-    
+
     var logs: [LCLoggerLog] {
         queue.sync { buffer }
     }
-    
+
     /// Maximum number of logs kept in memory. Older entries are dropped first.
     var limit: Int {
         get { queue.sync { storedLimit } }
@@ -45,7 +45,7 @@ internal final class LCLoggerStore: @unchecked Sendable {
             }
         }
     }
-    
+
     func append(_ log: LCLoggerLog) {
         queue.async {
             self.buffer.append(log)
@@ -53,14 +53,14 @@ internal final class LCLoggerStore: @unchecked Sendable {
             self.changesSubject.send()
         }
     }
-    
+
     func clear() {
         queue.async {
             self.buffer.removeAll()
             self.changesSubject.send()
         }
     }
-    
+
     /// Trimming a single element per append would copy the whole buffer every time,
     /// so the buffer is allowed to overshoot and is then cut back in one go.
     private func trimIfNeeded() {

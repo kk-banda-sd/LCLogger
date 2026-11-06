@@ -4,43 +4,45 @@ public protocol LCLoggerErrorProtocol {
     var errorMessage: String { get }
 }
 
-public final class LCLogger {
-    
+/// Logger that can be called from any thread or actor.
+///
+/// Every piece of mutable state lives in `LCLockIsolated`, so the compiler checks
+/// the `Sendable` conformance itself and an instance can be stored in a global
+/// `let` under Swift 6 strict concurrency.
+public final class LCLogger: Sendable {
+
     /// Turns the logger off completely: nothing is printed and nothing is stored.
     public var enabled: Bool {
-        get { lock.sync { storedEnabled } }
-        set { lock.sync { storedEnabled = newValue } }
+        get { state.withLock { $0.isEnabled } }
+        set { state.withLock { $0.isEnabled = newValue } }
     }
-    
+
     private let output: LogOutput
-    private let lock = NSLock()
-    private var storedEnabled = true
-    private var countOfInit = 0
-    private var countOfDeinit = 0
-    
+    private let state = LCLockIsolated(State())
+
     private init(prefix: String?, suffix: String?) {
         output = LogOutput(prefix: prefix, suffix: suffix)
     }
-    
-    public func construct(_ message: Any? = nil, type: String = "", filePath: String = #file, line: Int = #line) {
-        guard enabled else { return }
-        write(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .construct(nextInitCount())))
+
+    public func construct(_ message: Any? = nil, type: String = "", filePath: String = #fileID, line: Int = #line) {
+        guard let count = state.withLock({ $0.nextInitCount() }) else { return }
+        emit(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .construct(count)))
     }
-    
-    public func destruct(_ message: Any? = nil, type: String = "", filePath: String = #file, line: Int = #line) {
-        guard enabled else { return }
-        write(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .destruct(nextDeinitCount())))
+
+    public func destruct(_ message: Any? = nil, type: String = "", filePath: String = #fileID, line: Int = #line) {
+        guard let count = state.withLock({ $0.nextDeinitCount() }) else { return }
+        emit(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .destruct(count)))
     }
-    
-    public func log(_ message: Any, type: String = "", filePath: String = #file, line: Int = #line) {
+
+    public func log(_ message: Any, type: String = "", filePath: String = #fileID, line: Int = #line) {
         write(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .debug))
     }
-    
-    public func warning(_ message: Any, type: String = "", filePath: String = #file, line: Int = #line) {
+
+    public func warning(_ message: Any, type: String = "", filePath: String = #fileID, line: Int = #line) {
         write(LCLoggerLog(message: message, type: type, filePath: filePath, line: line, kind: .warning))
     }
-    
-    public func error(_ error: Error, type: String = "", filePath: String = #file, line: Int = #line) {
+
+    public func error(_ error: Error, type: String = "", filePath: String = #fileID, line: Int = #line) {
         let errorMessage: String
         if let error = error as? LCLoggerErrorProtocol {
             errorMessage = error.errorMessage
@@ -51,16 +53,17 @@ public final class LCLogger {
         }
         self.error(errorMessage, type: type, filePath: filePath, line: line)
     }
-    
-    public func error(_ error: String, type: String = "", filePath: String = #file, line: Int = #line) {
+
+    public func error(_ error: String, type: String = "", filePath: String = #fileID, line: Int = #line) {
         write(LCLoggerLog(message: error, type: type, filePath: filePath, line: line, kind: .error))
     }
-    
-    public func spacer(filePath: String = #file, line: Int = #line) {
+
+    public func spacer(filePath: String = #fileID, line: Int = #line) {
         write(LCLoggerLog(message: "-=-=-=-=-=-=-=-=-=-=-=-=-=-=-", type: "", filePath: filePath, line: line, kind: .separator))
     }
-    
+
     @available(iOS 14.0, *)
+    @MainActor
     public func showDebug(on viewController: UIViewController?) {
         guard let viewController, viewController.presentedViewController == nil else { return }
         let navigationController = UINavigationController(rootViewController: LCLoggerViewController())
@@ -77,10 +80,10 @@ public extension LCLogger {
     /// across call sites instead of restarting on every call.
     static func shared(prefix: String? = nil, suffix: String? = nil) -> LCLogger {
         let key = "\(prefix ?? "")\u{1}\(suffix ?? "")"
-        return instancesLock.sync {
-            if let instance = instances[key] { return instance }
+        return instances.withLock { cache in
+            if let instance = cache[key] { return instance }
             let instance = LCLogger(prefix: prefix, suffix: suffix)
-            instances[key] = instance
+            cache[key] = instance
             return instance
         }
     }
@@ -93,44 +96,58 @@ public extension LCLogger {
         get { LCLoggerStore.shared.limit }
         set { LCLoggerStore.shared.limit = newValue }
     }
-    
+
     /// Drops every log collected so far.
     static func clearHistory() {
         LCLoggerStore.shared.clear()
     }
 }
 
-// MARK: - Private Methods
+// MARK: - State
 private extension LCLogger {
-    private static let instancesLock = NSLock()
-    private static var instances: [String: LCLogger] = [:]
-    
-    func write(_ log: LCLoggerLog) {
-        guard enabled else { return }
-        output.write(log.formattedMessage)
-        LCLoggerStore.shared.append(log)
-    }
-    
-    func nextInitCount() -> Int {
-        lock.sync {
+    static let instances = LCLockIsolated<[String: LCLogger]>([:])
+
+    struct State: Sendable {
+        var isEnabled = true
+        var countOfInit = 0
+        var countOfDeinit = 0
+
+        /// Checks `isEnabled` and increments the counter in one critical section,
+        /// so a concurrent `enabled = false` cannot count an object whose log is then dropped.
+        mutating func nextInitCount() -> Int? {
+            guard isEnabled else { return nil }
             countOfInit += 1
             return countOfInit
         }
-    }
-    
-    func nextDeinitCount() -> Int {
-        lock.sync {
+
+        mutating func nextDeinitCount() -> Int? {
+            guard isEnabled else { return nil }
             countOfDeinit += 1
             return countOfDeinit
         }
     }
 }
 
+// MARK: - Private Methods
+private extension LCLogger {
+    /// The log is built only when the logger is enabled: message conversion
+    /// and file name parsing are skipped entirely for a disabled logger.
+    func write(_ log: @autoclosure () -> LCLoggerLog) {
+        guard enabled else { return }
+        emit(log())
+    }
+
+    func emit(_ log: LCLoggerLog) {
+        output.write(log.formattedMessage)
+        LCLoggerStore.shared.append(log)
+    }
+}
+
 // MARK: - LogOutput
-private struct LogOutput {
+private struct LogOutput: Sendable {
     let prefix: String?
     let suffix: String?
-    
+
     func write(_ message: String) {
 #if DEBUG
         var message = message

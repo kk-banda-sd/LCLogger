@@ -8,16 +8,16 @@
 import UIKit
 
 final class LCLoggerCell: UITableViewCell {
-    
+
     static let reuseIdentifier = "LCLoggerCell"
-    
+
     private let accentView = UIView()
     private let titleLabel = UILabel()
     private let messageLabel = UILabel()
     private let dateLabel = UILabel()
     private let titlesStackView = UIStackView()
     private let stackView = UIStackView()
-    
+
     // MARK: - Initialization
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -25,15 +25,15 @@ final class LCLoggerCell: UITableViewCell {
         activateConstraints()
         styleView()
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     // MARK: - Configuration
     func configure(with log: LCLoggerLog, query: String) {
         let style = Style(kind: log.kind)
-        
+
         titleLabel.attributedText = attributedText(
             log.place.smallPrefix,
             font: .monospacedSystemFont(ofSize: 12, weight: .semibold),
@@ -60,7 +60,7 @@ private extension LCLoggerCell {
         let backgroundColor: UIColor
         let titleColor: UIColor
         let messageColor: UIColor
-        
+
         init(kind: LCLoggerLog.Kind) {
             switch kind {
                 case .error:
@@ -98,23 +98,28 @@ private extension LCLoggerCell {
         titlesStackView.addArrangedSubview(titleLabel)
         titlesStackView.addArrangedSubview(messageLabel)
     }
-    
+
     func activateConstraints() {
         accentView.translatesAutoresizingMaskIntoConstraints = false
         stackView.translatesAutoresizingMaskIntoConstraints = false
+        // UIKit also sizes cells at zero width ('fittingSizeHTarget') before the table has a frame,
+        // where 16 + content + 16 cannot fit. A non-required trailing edge gives way there
+        // silently instead of logging unsatisfiable constraints, and holds at any real width.
+        let stackViewTrailing = stackView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
+        stackViewTrailing.priority = .required - 1
         NSLayoutConstraint.activate([
             accentView.topAnchor.constraint(equalTo: contentView.topAnchor),
             accentView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             accentView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             accentView.widthAnchor.constraint(equalToConstant: 3),
-            
+
             stackView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
             stackView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            stackView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            stackViewTrailing,
             stackView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10)
         ])
     }
-    
+
     func styleView() {
         selectionStyle = .default
         titleLabel.numberOfLines = 0
@@ -129,7 +134,7 @@ private extension LCLoggerCell {
         titlesStackView.axis = .vertical
         titlesStackView.spacing = 3
     }
-    
+
     /// Highlights every occurrence of the query, not just the first one.
     func attributedText(_ string: String, font: UIFont, color: UIColor, query: String) -> NSAttributedString {
         let attributedString = NSMutableAttributedString(

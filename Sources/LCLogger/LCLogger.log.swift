@@ -7,16 +7,16 @@
 
 import Foundation
 
-internal struct LCLoggerLog: Identifiable, Hashable {
-    
-    enum Kind: Hashable {
+internal struct LCLoggerLog: Identifiable, Hashable, Sendable {
+
+    enum Kind: Hashable, Sendable {
         case debug
         case warning
         case error
         case construct(Int)
         case destruct(Int)
         case separator
-        
+
         /// Prefix that is prepended to the message both in the console and on the debug screen.
         var messagePrefix: String {
             switch self {
@@ -25,14 +25,14 @@ internal struct LCLoggerLog: Identifiable, Hashable {
                 case .debug, .construct, .destruct, .separator: return ""
             }
         }
-        
+
         var isLifecycle: Bool {
             switch self {
                 case .construct, .destruct: return true
                 case .debug, .warning, .error, .separator: return false
             }
         }
-        
+
         var isIssue: Bool {
             switch self {
                 case .warning, .error: return true
@@ -40,17 +40,17 @@ internal struct LCLoggerLog: Identifiable, Hashable {
             }
         }
     }
-    
+
     let id = UUID()
     let place: Place
     let date: String
     let kind: Kind
-    
+
     /// Message as it was passed by the caller.
     let rawMessage: String
     /// Message as it is presented, including the severity prefix.
     let message: String
-    
+
     init(message: Any? = nil, type: String, filePath: String, line: Int, kind: Kind = .debug) {
         let rawMessage = message.map { "\($0)" } ?? ""
         self.rawMessage = rawMessage
@@ -59,7 +59,7 @@ internal struct LCLoggerLog: Identifiable, Hashable {
         self.date = Date().lcTimeString
         self.kind = kind
     }
-    
+
     /// Message as shown on the debug screen: lifecycle logs carry their counter here,
     /// because the screen shows the message on its own instead of the whole console line.
     var displayMessage: String {
@@ -72,7 +72,7 @@ internal struct LCLoggerLog: Identifiable, Hashable {
                 return message
         }
     }
-    
+
     var formattedMessage: String {
         switch kind {
             case .debug, .warning, .error, .separator:
@@ -83,46 +83,46 @@ internal struct LCLoggerLog: Identifiable, Hashable {
                 return "\(count)  DEINIT \(place.prefix)" + parenthesizedMessage
         }
     }
-    
+
     private var parenthesizedMessage: String {
         message.isEmpty ? "" : " (\(message))"
     }
-    
+
     static func == (lhs: LCLoggerLog, rhs: LCLoggerLog) -> Bool {
         lhs.id == rhs.id
     }
-    
+
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
 }
 
-internal struct Place: Hashable {
+internal struct Place: Hashable, Sendable {
     let value: String
     let type: String
     let line: Int
     let icon: String
-    
+
     init(value: String, type: String, line: Int) {
         self.value = value
         self.type = type
         self.line = line
         self.icon = Icon.icon(for: value)
     }
-    
+
     var rawValue: String { value + type }
-    
+
     var prefix: String {
         var length = icon.count + rawValue.count + 5
         if icon == Icon.fallback { length -= 1 }
         let spacesCount = max(50 - length, 1)
         return String(format: " %@ %@%@===", icon, rawValue, String(repeating: " ", count: spacesCount))
     }
-    
+
     var smallPrefix: String {
         String(format: " %@ %@:%i ===", icon, rawValue, line)
     }
-    
+
     enum Icon: String, CaseIterable {
         case diContainer
         case tabBarController
@@ -151,15 +151,14 @@ internal struct Place: Hashable {
         case tabBar
         case node
         case engine
-        
+
         static let fallback = "==="
-        
-        private static let cacheLock = NSLock()
-        private static var cache: [String: String] = [:]
-        
+
+        private static let cache = LCLockIsolated<[String: String]>([:])
+
         /// Resolving an icon means scanning every case, so the result is cached per file name.
         static func icon(for fileName: String) -> String {
-            cacheLock.sync {
+            cache.withLock { cache in
                 if let cached = cache[fileName] { return cached }
                 let lowercased = fileName.lowercased()
                 let icon = allCases.first { lowercased.contains($0.rawValue.lowercased()) }?.icon ?? fallback
@@ -167,7 +166,7 @@ internal struct Place: Hashable {
                 return icon
             }
         }
-        
+
         var icon: String {
             switch self {
                 case .diContainer: return "🫙"
@@ -201,18 +200,16 @@ internal struct Place: Hashable {
 
 // MARK: - String Extensions
 private extension String {
+    /// `#fileID` gives "Module/File.swift", `#file` and `#filePath` give an absolute path:
+    /// in both cases the file name is whatever follows the last slash.
     var lastPathComponent: String {
-        if #available(iOS 16.0, *) {
-            return URL(filePath: self).lastPathComponent
-        } else {
-            return URL(fileURLWithPath: self).lastPathComponent
-        }
+        split(separator: "/").last.map(String.init) ?? self
     }
-    
+
     var deletingPathExtension: String {
         NSString(string: self).deletingPathExtension
     }
-    
+
     var fileName: String {
         let parts = deletingPathExtension.components(separatedBy: ".")
         guard !parts.isEmpty else { return self }
@@ -227,7 +224,7 @@ private extension String {
         }
         return string
     }
-    
+
     func getPlace(type: String, line: Int) -> Place {
         let type = type.isEmpty ? "" : "(\(type))"
         return Place(value: lastPathComponent.fileName, type: type, line: line)
@@ -242,17 +239,8 @@ private extension Date {
         formatter.dateFormat = "HH:mm:ss"
         return formatter
     }()
-    
+
     var lcTimeString: String {
         Date.lcTimeFormatter.string(from: self)
-    }
-}
-
-// MARK: - NSLock Extensions
-internal extension NSLocking {
-    func sync<T>(_ body: () throws -> T) rethrows -> T {
-        lock()
-        defer { unlock() }
-        return try body()
     }
 }

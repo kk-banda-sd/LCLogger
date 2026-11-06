@@ -9,21 +9,22 @@ import UIKit
 import Combine
 
 @available(iOS 14.0, *)
+@MainActor
 final class LCLoggerViewController: UIViewController {
-    
-    private enum Section {
+
+    private enum Section: Sendable {
         case main
     }
-    
+
     /// The query is a part of the item identity: changing it re-renders the rows with new highlighting.
-    private struct Row: Hashable {
+    private struct Row: Hashable, Sendable {
         let log: LCLoggerLog
         let query: String
     }
-    
+
     private enum Scope: Int, CaseIterable {
         case all, issues, lifecycle
-        
+
         var title: String {
             switch self {
                 case .all: return "All"
@@ -31,7 +32,7 @@ final class LCLoggerViewController: UIViewController {
                 case .lifecycle: return "Lifecycle"
             }
         }
-        
+
         func matches(_ log: LCLoggerLog) -> Bool {
             switch self {
                 case .all: return true
@@ -40,19 +41,23 @@ final class LCLoggerViewController: UIViewController {
             }
         }
     }
-    
+
+    /// Called by the close button instead of `dismiss(animated:)` when the screen
+    /// is hosted by SwiftUI, which owns the presentation and its state.
+    var onClose: (@MainActor () -> Void)?
+
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let searchController = UISearchController(searchResultsController: nil)
     private let scrollToBottomButton = UIButton(type: .system)
     private let emptyLabel = UILabel()
     private let toastLabel = ToastLabel()
-    
+
     private lazy var dataSource = makeDataSource()
     private lazy var menuButton = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis.circle"),
         menu: makeMenu()
     )
-    
+
     private var allLogs: [LCLoggerLog] = []
     private var rows: [Row] = []
     private var query = ""
@@ -60,15 +65,15 @@ final class LCLoggerViewController: UIViewController {
     private var isPinnedToBottom = true
     private var toastWorkItem: DispatchWorkItem?
     private var subscriptions = Set<AnyCancellable>()
-    
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        
+
         setupUI()
         bind()
         reloadFromStore()
     }
-    
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         updateScrollToBottomButton()
@@ -83,7 +88,7 @@ extension LCLoggerViewController: UITableViewDelegate {
         guard let row = dataSource.itemIdentifier(for: indexPath) else { return }
         copy(row.log.formattedMessage, confirmation: "Log copied")
     }
-    
+
     func tableView(
         _ tableView: UITableView,
         contextMenuConfigurationForRowAt indexPath: IndexPath,
@@ -104,7 +109,7 @@ extension LCLoggerViewController: UITableViewDelegate {
             ])
         }
     }
-    
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard scrollView.isDragging || scrollView.isDecelerating else { return }
         setPinnedToBottom(isScrolledToBottom)
@@ -135,23 +140,23 @@ private extension LCLoggerViewController {
             .sink { [weak self] in self?.reloadFromStore() }
             .store(in: &subscriptions)
     }
-    
+
     func reloadFromStore() {
         allLogs = LCLoggerStore.shared.logs
         applySnapshot()
     }
-    
+
     /// Updates are never animated: logs arrive several times per second and an animated
     /// diff combined with an animated scroll makes the list jitter without a pause.
     func applySnapshot() {
         rows = allLogs
             .filter { scope.matches($0) && matches(query: query, log: $0) }
             .map { Row(log: $0, query: query) }
-        
+
         var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
         snapshot.appendSections([.main])
         snapshot.appendItems(rows, toSection: .main)
-        
+
         let shouldScrollToBottom = isPinnedToBottom
         dataSource.apply(snapshot, animatingDifferences: false) { [weak self] in
             guard let self else { return }
@@ -161,14 +166,14 @@ private extension LCLoggerViewController {
             updateScrollToBottomButton()
         }
     }
-    
+
     /// Matches exactly the text the cell highlights, so a found row is always a visibly found row.
     func matches(query: String, log: LCLoggerLog) -> Bool {
         guard !query.isEmpty else { return true }
         return log.displayMessage.localizedCaseInsensitiveContains(query)
             || log.place.smallPrefix.localizedCaseInsensitiveContains(query)
     }
-    
+
     func apply(query: String) {
         self.query = query
         searchController.searchBar.text = query
@@ -194,24 +199,24 @@ private extension LCLoggerViewController {
             }
         ])
     }
-    
+
     var visibleLogsText: String {
         rows.map(\.log.formattedMessage).joined(separator: "\n")
     }
-    
+
     func copy(_ text: String, confirmation: String) {
         guard !text.isEmpty else { return }
         UIPasteboard.general.string = text
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         showToast(confirmation)
     }
-    
+
     func share(_ items: [Any], from barButtonItem: UIBarButtonItem?) {
         let activityViewController = UIActivityViewController(activityItems: items, applicationActivities: nil)
         activityViewController.popoverPresentationController?.barButtonItem = barButtonItem ?? menuButton
         present(activityViewController, animated: true)
     }
-    
+
     func confirmClear() {
         let alert = UIAlertController(
             title: "Clear logs?",
@@ -224,11 +229,15 @@ private extension LCLoggerViewController {
         })
         present(alert, animated: true)
     }
-    
+
     @objc func closeTapped() {
-        dismiss(animated: true)
+        if let onClose {
+            onClose()
+        } else {
+            dismiss(animated: true)
+        }
     }
-    
+
     @objc func scrollToBottomTapped() {
         setPinnedToBottom(true)
         scrollToBottom(animated: true)
@@ -242,18 +251,18 @@ private extension LCLoggerViewController {
         let visibleBottom = tableView.contentOffset.y + tableView.bounds.height - tableView.adjustedContentInset.bottom
         return visibleBottom >= tableView.contentSize.height - 24
     }
-    
+
     func setPinnedToBottom(_ isPinned: Bool) {
         guard isPinnedToBottom != isPinned else { return }
         isPinnedToBottom = isPinned
         updateScrollToBottomButton()
     }
-    
+
     func scrollToBottom(animated: Bool) {
         guard let indexPath = tableView.lastRowIndexPath else { return }
         tableView.scrollToRow(at: indexPath, at: .bottom, animated: animated)
     }
-    
+
     func updateScrollToBottomButton() {
         let isHidden = isPinnedToBottom || rows.isEmpty
         guard scrollToBottomButton.alpha != (isHidden ? 0 : 1) else { return }
@@ -280,7 +289,7 @@ private extension LCLoggerViewController {
         }
         return dataSource
     }
-    
+
     func setupUI() {
         view.backgroundColor = .systemBackground
         setupNavigationBar()
@@ -289,7 +298,7 @@ private extension LCLoggerViewController {
         setupScrollToBottomButton()
         setupToastLabel()
     }
-    
+
     func setupNavigationBar() {
         updateTitle()
         navigationItem.leftBarButtonItem = menuButton
@@ -297,7 +306,7 @@ private extension LCLoggerViewController {
             systemItem: .close,
             primaryAction: UIAction { [weak self] _ in self?.closeTapped() }
         )
-        
+
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.automaticallyShowsScopeBar = false
@@ -315,7 +324,7 @@ private extension LCLoggerViewController {
         }
         definesPresentationContext = true
     }
-    
+
     func setupTableView() {
         tableView.register(LCLoggerCell.self, forCellReuseIdentifier: LCLoggerCell.reuseIdentifier)
         tableView.delegate = self
@@ -325,7 +334,7 @@ private extension LCLoggerViewController {
         tableView.keyboardDismissMode = .interactive
         tableView.tableFooterView = UIView()
         _ = dataSource
-        
+
         tableView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(tableView)
         NSLayoutConstraint.activate([
@@ -335,7 +344,7 @@ private extension LCLoggerViewController {
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
     }
-    
+
     func setupEmptyLabel() {
         emptyLabel.font = .preferredFont(forTextStyle: .subheadline)
         emptyLabel.textColor = .secondaryLabel
@@ -351,7 +360,7 @@ private extension LCLoggerViewController {
             emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -32)
         ])
     }
-    
+
     func setupScrollToBottomButton() {
         let configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
         scrollToBottomButton.setImage(UIImage(systemName: "arrow.down", withConfiguration: configuration), for: .normal)
@@ -365,7 +374,7 @@ private extension LCLoggerViewController {
         scrollToBottomButton.alpha = 0
         scrollToBottomButton.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
         scrollToBottomButton.addTarget(self, action: #selector(scrollToBottomTapped), for: .touchUpInside)
-        
+
         scrollToBottomButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollToBottomButton)
         NSLayoutConstraint.activate([
@@ -375,7 +384,7 @@ private extension LCLoggerViewController {
             scrollToBottomButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
         ])
     }
-    
+
     func setupToastLabel() {
         toastLabel.font = .preferredFont(forTextStyle: .footnote)
         toastLabel.textColor = .systemBackground
@@ -384,7 +393,7 @@ private extension LCLoggerViewController {
         toastLabel.layer.cornerRadius = 16
         toastLabel.layer.masksToBounds = true
         toastLabel.alpha = 0
-        
+
         toastLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(toastLabel)
         NSLayoutConstraint.activate([
@@ -392,11 +401,11 @@ private extension LCLoggerViewController {
             toastLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24)
         ])
     }
-    
+
     func updateTitle() {
         title = rows.isEmpty ? "Logs" : "Logs · \(rows.count)"
     }
-    
+
     func updateEmptyState() {
         emptyLabel.isHidden = !rows.isEmpty
         guard rows.isEmpty else { return }
@@ -408,7 +417,7 @@ private extension LCLoggerViewController {
             emptyLabel.text = "Nothing matches “\(query)”"
         }
     }
-    
+
     func showToast(_ text: String) {
         toastWorkItem?.cancel()
         toastLabel.text = text
@@ -424,11 +433,11 @@ private extension LCLoggerViewController {
 // MARK: - ToastLabel
 private final class ToastLabel: UILabel {
     private let insets = UIEdgeInsets(top: 9, left: 16, bottom: 9, right: 16)
-    
+
     override func drawText(in rect: CGRect) {
         super.drawText(in: rect.inset(by: insets))
     }
-    
+
     override var intrinsicContentSize: CGSize {
         let size = super.intrinsicContentSize
         return CGSize(

@@ -3,26 +3,42 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 74;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B1CB386E2C22C68E0085DDBA /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CB386D2C22C68E0085DDBA /* AppDelegate.swift */; };
-		B1CB38702C22C68E0085DDBA /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CB386F2C22C68E0085DDBA /* SceneDelegate.swift */; };
-		B1CB38772C22C68E0085DDBA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1CB38762C22C68E0085DDBA /* Assets.xcassets */; };
-		B1CB387A2C22C68E0085DDBA /* Base in Resources */ = {isa = PBXBuildFile; fileRef = B1CB38792C22C68E0085DDBA /* Base */; };
 		B1CB38842C22C70F0085DDBA /* LCLogger in Frameworks */ = {isa = PBXBuildFile; productRef = B1CB38832C22C70F0085DDBA /* LCLogger */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		B1CB386A2C22C68E0085DDBA /* LCLoggerDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LCLoggerDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B1CB386D2C22C68E0085DDBA /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		B1CB386F2C22C68E0085DDBA /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
-		B1CB38762C22C68E0085DDBA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		B1CB38792C22C68E0085DDBA /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
-		B1CB387B2C22C68E0085DDBA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B1CB38822C22C6F00085DDBA /* LCLogger */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = LCLogger; path = ../..; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B15C53CE309E46E800B79490 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				/Localized/LaunchScreen.storyboard,
+				Info.plist,
+			);
+			target = B1CB38692C22C68E0085DDBA /* LCLoggerDemo */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		B15C53CF309E46E800B79490 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = B1CB38682C22C68E0085DDBA /* Resources */;
+			membershipExceptions = (
+				Base.lproj/LaunchScreen.storyboard,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B15C53C7309E46E700B79490 /* LCLoggerDemo */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (B15C53CE309E46E800B79490 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, B15C53CF309E46E800B79490 /* PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = LCLoggerDemo; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		B1CB38672C22C68E0085DDBA /* Frameworks */ = {
@@ -39,7 +55,7 @@
 		B1CB38612C22C68E0085DDBA = {
 			isa = PBXGroup;
 			children = (
-				B1CB386C2C22C68E0085DDBA /* LCLoggerDemo */,
+				B15C53C7309E46E700B79490 /* LCLoggerDemo */,
 				B1CB386B2C22C68E0085DDBA /* Products */,
 				B1CB38812C22C6F00085DDBA /* Frameworks */,
 			);
@@ -51,18 +67,6 @@
 				B1CB386A2C22C68E0085DDBA /* LCLoggerDemo.app */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		B1CB386C2C22C68E0085DDBA /* LCLoggerDemo */ = {
-			isa = PBXGroup;
-			children = (
-				B1CB386D2C22C68E0085DDBA /* AppDelegate.swift */,
-				B1CB386F2C22C68E0085DDBA /* SceneDelegate.swift */,
-				B1CB38762C22C68E0085DDBA /* Assets.xcassets */,
-				B1CB38782C22C68E0085DDBA /* LaunchScreen.storyboard */,
-				B1CB387B2C22C68E0085DDBA /* Info.plist */,
-			);
-			path = LCLoggerDemo;
 			sourceTree = "<group>";
 		};
 		B1CB38812C22C6F00085DDBA /* Frameworks */ = {
@@ -88,6 +92,9 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				B15C53C7309E46E700B79490 /* LCLoggerDemo */,
+			);
 			name = LCLoggerDemo;
 			packageProductDependencies = (
 				B1CB38832C22C70F0085DDBA /* LCLogger */,
@@ -112,7 +119,6 @@
 				};
 			};
 			buildConfigurationList = B1CB38652C22C68E0085DDBA /* Build configuration list for PBXProject "LCLoggerDemo" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -120,6 +126,7 @@
 				Base,
 			);
 			mainGroup = B1CB38612C22C68E0085DDBA;
+			preferredProjectObjectVersion = 56;
 			productRefGroup = B1CB386B2C22C68E0085DDBA /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -134,8 +141,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B1CB38772C22C68E0085DDBA /* Assets.xcassets in Resources */,
-				B1CB387A2C22C68E0085DDBA /* Base in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -146,23 +151,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B1CB386E2C22C68E0085DDBA /* AppDelegate.swift in Sources */,
-				B1CB38702C22C68E0085DDBA /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXVariantGroup section */
-		B1CB38782C22C68E0085DDBA /* LaunchScreen.storyboard */ = {
-			isa = PBXVariantGroup;
-			children = (
-				B1CB38792C22C68E0085DDBA /* Base */,
-			);
-			name = LaunchScreen.storyboard;
-			sourceTree = "<group>";
-		};
-/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		B1CB387C2C22C68E0085DDBA /* Debug */ = {

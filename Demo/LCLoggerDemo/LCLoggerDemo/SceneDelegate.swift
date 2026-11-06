@@ -22,7 +22,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // If using a storyboard, the `window` property will automatically be initialized and attached to the scene.
         // This delegate does not imply the connecting scene or session are new (see `application:configurationForConnectingSceneSession` instead).
         guard let windowScene = (scene as? UIWindowScene) else { return }
-        
+
         lcLogger.construct()
         lcLogger.log("Test")
         lcLogger.log(1)
@@ -32,33 +32,28 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         lcLogger.warning("Test")
         lcLogger.error("Test")
         lcLogger.error(NSError(domain: "Test", code: 1))
-        
+
         func randomString(length: Int) -> String {
           let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
           return String((0..<length).map{ _ in letters.randomElement()! })
         }
-        
+
         for _ in 0...10 {
             lcLogger.log(randomString(length: Int.random(in: 90...100)))
         }
-        
+
         Timer
             .publish(every: 0.3, on: .main, in: .default)
             .autoconnect()
             .sink { _ in lcLogger.log(randomString(length: Int.random(in: 90...100))) }
             .store(in: &subscriptions)
-        
+
         let window = UIWindow(windowScene: windowScene)
-        let vc = UIViewController()
-        vc.view.backgroundColor = .cyan
-        window.rootViewController = vc
+        window.rootViewController = DemoViewController()
         window.makeKeyAndVisible()
         self.window = window
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            lcLogger.showDebug(on: vc)
-        }
     }
-    
+
     func sceneDidDisconnect(_ scene: UIScene) {
         // Called as the scene is being released by the system.
         // This occurs shortly after the scene enters the background, or when its session is discarded.
