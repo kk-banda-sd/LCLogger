@@ -125,6 +125,7 @@ extension LCLoggerViewController: UISearchResultsUpdating {
         guard query != self.query || scope != self.scope else { return }
         self.query = query
         self.scope = scope
+        updateMenu()
         applySnapshot()
     }
 }
@@ -177,6 +178,7 @@ private extension LCLoggerViewController {
     func apply(query: String) {
         self.query = query
         searchController.searchBar.text = query
+        updateMenu()
         applySnapshot()
     }
 }
@@ -184,20 +186,31 @@ private extension LCLoggerViewController {
 // MARK: - Actions
 @available(iOS 14.0, *)
 private extension LCLoggerViewController {
+    /// Copy and Share always take the visible rows, so with a filter on
+    /// the titles say so, and Clear makes clear it still removes everything.
     func makeMenu() -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Copy All", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            UIAction(title: isFiltered ? "Copy Filtered" : "Copy All", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
                 guard let self else { return }
                 copy(visibleLogsText, confirmation: "\(rows.count) log\(rows.count == 1 ? "" : "s") copied")
             },
-            UIAction(title: "Share", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+            UIAction(title: isFiltered ? "Share Filtered" : "Share", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                 guard let self else { return }
                 share([visibleLogsText], from: menuButton)
             },
-            UIAction(title: "Clear", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            UIAction(title: isFiltered ? "Clear All" : "Clear", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.confirmClear()
             }
         ])
+    }
+
+    /// Rebuilt only when the filter changes, not on every incoming log.
+    func updateMenu() {
+        menuButton.menu = makeMenu()
+    }
+
+    var isFiltered: Bool {
+        !query.isEmpty || scope != .all
     }
 
     var visibleLogsText: String {
@@ -309,6 +322,13 @@ private extension LCLoggerViewController {
 
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
+        // By default an active search hides the navigation bar, and the search stays active
+        // while the field has text, which took the menu (Copy, Share, Clear) and Close away
+        // exactly when a filter is applied.
+        searchController.hidesNavigationBarDuringPresentation = false
+        // With the bar kept visible, the search's own Cancel would sit next to Close;
+        // the field's clear button already resets the filter.
+        searchController.automaticallyShowsCancelButton = false
         searchController.automaticallyShowsScopeBar = false
         searchController.searchBar.placeholder = "Filter"
         searchController.searchBar.autocapitalizationType = .none

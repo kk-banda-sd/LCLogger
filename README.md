@@ -72,7 +72,8 @@ LCLogger.clearHistory()
 
 The screen shows the collected history and follows new logs as they arrive.
 It has a text filter, *All / Issues / Lifecycle* scopes, copy on tap, a context menu
-(copy, filter by file, share) and *Copy All / Share / Clear* actions.
+(copy, filter by file, share) and a menu that copies or shares the logs on screen —
+all of them, or only those left by the filter — and clears the history.
 
 ### UIKit
 
